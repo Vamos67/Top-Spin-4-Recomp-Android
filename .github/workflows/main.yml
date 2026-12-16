@@ -62,7 +62,7 @@ jobs:
           
 
           export TU_FILE=$(find game_files/raw -type f -iname "*TU_*" | head -n 1)
-          PYTHONPATH=/tmp/py360 py -3 - << 'EOF'
+          PYTHONPATH="/tmp/py360:/tmp/py360/py360" py -3 - << 'EOF'
           import os
           from py360 import stfs
           pkg = stfs.STFS(os.environ['TU_FILE'])
