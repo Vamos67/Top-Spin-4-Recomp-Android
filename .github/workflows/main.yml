@@ -69,15 +69,16 @@ jobs:
                   open(f'game_files/updatedata/{name}', 'wb').write(out)
                   print('Extracted:', name, len(out))
           EOF
-          export PATH="/c/Program Files/Git/cmd:$PATH"
+          export PATH="/c/Program Files/7-Zip:/c/Program Files/Git/cmd:$PATH"
           sed -i "s/Invoke-Hidden \$git/git/g" scripts/bootstrap.ps1
+          sed -i "s/Invoke-Hidden \$SevenZipPath/7z/g" scripts/bootstrap.ps1
           powershell -ExecutionPolicy Bypass -File scripts/bootstrap.ps1
           bash scripts/android/setup-sdk.sh
 
           
 
-          powershell -File scripts/bootstrap.ps1
-          bash scripts/android/setup-sdk.sh
+          
+
 
       - name: Build APK
         shell: bash
