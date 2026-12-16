@@ -6,10 +6,10 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Set up Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -17,7 +17,8 @@ jobs:
       - name: Install Android NDK & CMake
         shell: bash
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.0.13004108" "cmake;3.31.6"
+          SDKMGR=$(find "$ANDROID_HOME" -name "sdkmanager.bat" | head -n 1)
+          yes | "$SDKMGR" "ndk;28.0.13004108" "cmake;3.31.6"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.0.13004108" >> $GITHUB_ENV
 
       - name: Unpack Game Files & Extract TU1
@@ -63,7 +64,7 @@ jobs:
           bash scripts/android/build-apk.sh --gamedata game_files/gamedata --updatedata game_files/updatedata
 
       - name: Upload Finished APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: topspin4-android-apk
           path: out/apk/topspin4-android.apk
