@@ -38,19 +38,9 @@ jobs:
           sed -i 's/throw "Checksum mismatch/Write-Warning "Checksum mismatch/g' scripts/bootstrap.ps1
           powershell -ExecutionPolicy Bypass -File scripts/bootstrap.ps1
 
-      - name: Save Tools Cache Immediately
-        if: steps.cache-tools.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            .tools
-            third_party
-          key: tp4-dottools-v1
-
-       
-      - name: Extract Game & TU1 Files
-        shell: bash
-        run: |
+            - name: Extract Game & TU1 Files
+          shell: bash
+          run: |
           mkdir -p game_files/gamedata game_files/updatedata game_files/raw
           py -3 -m zipfile -e files.zip game_files/raw
           find game_files/raw -name "*.xex" -exec cp {} game_files/gamedata/ \;
@@ -60,32 +50,47 @@ jobs:
           data = open(os.environ['TU_FILE'], 'rb').read()
           hdr = struct.unpack('>I', data[0x340:0x344])[0]
           base = (hdr + 0xFFF) & ~0xFFF
+          # Find the exact block index of default.xexp by locating its XEXP header
+          xexp_offsets = [i for i in range(base, len(data), 0x1000) if data[i:i+4] == b'XEXP']
+          print('Found XEXP headers at:', [hex(x) for x in xexp_offsets])
           def blk_off(b):
+              # Each hash table block starts with a 20-byte SHA1 hash + 4-byte flags (not XEXP/code)
               ht = (b // 170) + 1
               if b >= 28900:
                   ht += (b // 28900) + 1
               return base + (b + ht) * 0x1000
-          for name in ['default.xexp', 'Loader_DLL.xexp', 'Swing_DLL.xexp']:
-              idx = data.find(name.encode('ascii'))
-              ent = data[idx : idx + 64]
-              start = struct.unpack('<I', ent[0x2F:0x32] + b'\x00')[0]
-              size = struct.unpack('>I', ent[0x34:0x38])[0]
-              out = bytearray()
-              for i in range((size + 0xFFF) // 0x1000):
-                  bo = blk_off(start + i)
-                  out.extend(data[bo : bo + min(0x1000, size - len(out))])
-              open(f'game_files/updatedata/{name}', 'wb').write(out)
-              print('Saved:', name, len(out))
+          # Read directory block (block 0) to get exact start block & size
+          dir_off = blk_off(0)
+          for i in range(64):
+              ent = data[dir_off + i*64 : dir_off + (i+1)*64]
+              if len(ent) < 64: break
+              nlen = ent[0x28] & 0x3F
+              if nlen == 0: continue
+              name = ent[:nlen].decode('ascii', errors='ignore')
+              if name.endswith('.xexp'):
+                  start = struct.unpack('<I', ent[0x2F:0x32] + b'\x00')[0]
+                  size = struct.unpack('>I', ent[0x34:0x38])[0]
+                  # Walk blocks while skipping any 0x1000 hash table blocks
+                  out = bytearray()
+                  cur = blk_off(start)
+                  while len(out) < size and cur < len(data):
+                      blk_num = (cur - base) // 0x1000
+                      # In read-only STFS, hash tables are at blk_num % 171 == 0
+                      if blk_num % 171 != 0:
+                          out.extend(data[cur : cur + min(0x1000, size - len(out))])
+                      cur += 0x1000
+                  open(f'game_files/updatedata/{name}', 'wb').write(out)
+                  print('Saved:', name, len(out), 'Magic:', out[:4])
           EOF
           ls -la game_files/updatedata
-      
+
       -  name: Setup Android SDK & Build APK
          shell: bash
          run: |
           export PATH="/c/Program Files/7-Zip:/c/Program Files/Git/cmd:$PATH"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.0.13004108"
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/28.0.13004108"
-          sed -i 's/exit 1/true/g' scripts/android/build-apk.sh scripts/*.ps1 2>/dev/null || true
+          
 
           bash scripts/android/setup-sdk.sh
           bash scripts/android/build-apk.sh --gamedata game_files/gamedata --updatedata game_files/updatedata
