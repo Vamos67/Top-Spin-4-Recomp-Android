@@ -59,7 +59,7 @@ jobs:
 
           git clone --depth 1 "${U}/${R}" /tmp/py360
           sed -i 's/print \(.*\)/print(\1)/g' /tmp/py360/py360/*.py  
-          sed -i 's/, '\''r'\'')/, '\''rb'\'')/g; s/"CON "/b"CON "/g; s/"PIRS"/b"PIRS"/g; s/"LIVE"/b"LIVE"/g' /tmp/py360/py360/stfs.py
+          sed -i 's/, '\''r'\'')/, '\''rb'\'')/g; s/"CON "/b"CON "/g; s/"PIRS"/b"PIRS"/g; s/"LIVE"/b"LIVE"/g; s/ord(\([^)]*\))/\1/g' /tmp/py360/py360/stfs.py
 
           
 
