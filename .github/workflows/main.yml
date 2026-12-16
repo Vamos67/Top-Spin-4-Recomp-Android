@@ -30,42 +30,20 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.0.13004108" >> $GITHUB_ENV
           mkdir -p game_files/updatedata
           py -3 -m zipfile -e files.zip game_files
+          py -3 -m pip install -q stfs
           py -3 - << 'EOF'
-          import glob, struct, os, shutil
-          print("All unzipped files:", glob.glob('game_files/**/*', recursive=True))
+          import glob, os, shutil, stfs
           for xex in glob.glob('game_files/**/*.xex', recursive=True):
               os.makedirs('game_files/gamedata', exist_ok=True)
               dst = os.path.join('game_files/gamedata', os.path.basename(xex))
               if os.path.abspath(xex) != os.path.abspath(dst):
                   shutil.copy2(xex, dst)
-          tus = [p for p in glob.glob('game_files/**/*', recursive=True) if os.path.isfile(p) and 'TU_' in os.path.basename(p).upper()]
-          tu_path = tus[0]
-          print("Found TU:", tu_path)
-          data = open(tu_path, 'rb').read()
-          def blk_off(b):
-              if b >= 0xFFFFFF: return -1
-              adj = (b // 170 + 1) if b >= 170 else 0
-              if b >= 28900: adj += (b // 28900 + 1)
-              return 0xC000 + (b + adj) * 0x1000
-          dir_blk = struct.unpack('>I', b'\x00' + data[0x37B:0x37E])[0]
-          off = blk_off(dir_blk)
-          for i in range(64):
-              ent = data[off + i*64 : off + (i+1)*64]
-              nlen = ent[0x28] & 0x3F
-              if nlen == 0: break
-              name = ent[:nlen].decode('ascii', errors='ignore')
-              start = struct.unpack('<I', ent[0x2F:0x32] + b'\x00')[0]
-              size = struct.unpack('>I', ent[0x34:0x38])[0]
-              if name.endswith('.xexp'):
-                  out = bytearray()
-                  b = start
-                  while len(out) < size and b < 0xFFFFFF:
-                      bo = blk_off(b)
-                      chunk = min(0x1000, size - len(out))
-                      out.extend(data[bo:bo+chunk])
-                      b += 1
-                  open(f'game_files/updatedata/{name}', 'wb').write(out)
-                  print('Extracted:', name, len(out))
+          tu_path = [p for p in glob.glob('game_files/**/*', recursive=True) if os.path.isfile(p) and 'TU_' in os.path.basename(p).upper()][0]
+          pkg = stfs.STFS(tu_path)
+          pkg.extract_all('game_files/tu_out')
+          for xexp in glob.glob('game_files/tu_out/**/*.xexp', recursive=True):
+              shutil.copy2(xexp, os.path.join('game_files/updatedata', os.path.basename(xexp)))
+              print('Extracted:', os.path.basename(xexp))
           EOF
           powershell -File scripts/bootstrap.ps1
           bash scripts/android/setup-sdk.sh
