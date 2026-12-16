@@ -83,7 +83,9 @@ jobs:
           for _ in range(ft_cnt):
               bo = blk_off(b)
               ft_data.extend(data[bo : bo + 0x1000])
+              if    b >= 0xFFFFFE or _ + 1 >= ft_cnt: break
               b = next_blk(b)
+
           for i in range(0, len(ft_data), 64):
               ent = ft_data[i : i + 64]
               if len(ent) < 64: break
