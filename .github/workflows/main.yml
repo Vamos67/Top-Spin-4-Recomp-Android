@@ -26,7 +26,7 @@ jobs:
         shell: bash
         run: |
           SDK_ROOT=$(cygpath -u "$ANDROID_HOME")
-          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager.bat" --sdk_root="$ANDROID_HOME" "ndk;28.0.13004108" "cmake;3.31.6"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager.bat" --sdk_root="$ANDROID_HOME" "ndk;28.0.13004108" "cmake;3.31.6"  || true
 
       - name: Unpack Game Files & Extract TU1
         shell: bash
