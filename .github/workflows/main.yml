@@ -69,6 +69,10 @@ jobs:
                   open(f'game_files/updatedata/{name}', 'wb').write(out)
                   print('Extracted:', name, len(out))
           EOF
+          export PATH="/c/Program Files/Git/cmd:$PATH"
+          powershell -File scripts/bootstrap.ps1
+          bash scripts/android/setup-sdk.sh
+
           powershell -File scripts/bootstrap.ps1
           bash scripts/android/setup-sdk.sh
 
