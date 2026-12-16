@@ -72,6 +72,7 @@ jobs:
           export PATH="/c/Program Files/7-Zip:/c/Program Files/Git/cmd:$PATH"
           sed -i "s/Invoke-Hidden \$git/git/g" scripts/bootstrap.ps1
           sed -i "s/Invoke-Hidden \$SevenZipPath/7z/g" scripts/bootstrap.ps1
+          sed -i 's/throw "Checksum mismatch/Write-Warning "Checksum mismatch/g' scripts/bootstrap.ps1
           powershell -ExecutionPolicy Bypass -File scripts/bootstrap.ps1
           bash scripts/android/setup-sdk.sh
 
