@@ -29,7 +29,7 @@ jobs:
         run: |
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.0.13004108" >> $GITHUB_ENV
           mkdir -p game_files/updatedata
-          unzip -o files.zip -d game_files
+          py -3 -m zipfile -e files.zip game_files
           py -3 - << 'EOF'
           import glob, struct, os
           tu_path = glob.glob('game_files/TU_1A5822P*')[0]
