@@ -19,9 +19,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: |
-            tools
+            .tools
             third_party
-          key: tp4-tools-v2
+          key: tp4-dottools-v1
 
       - name: Install Android NDK 28 & CMake
         shell: bash
@@ -43,9 +43,9 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: |
-            tools
+            .tools
             third_party
-          key: tp4-tools-v2
+          key: tp4-dottools-v1
 
       - name: Extract Game & TU1 Files
         shell: python
@@ -61,6 +61,17 @@ jobs:
           data = open(tu_path, 'rb').read()
           hdr = struct.unpack('>I', data[0x340:0x344])[0]
           base = (hdr + 0xFFF) & ~0xFFF
+          desc_type = struct.unpack('>I', data[0x378:0x37C])[0]
+          step = 170 if (desc_type & 1) else 171
+          def blk_off(b):
+              adj = (b // step + 1) + (b // (step * step) + 1 if b >= step * step else 0)
+              return base + (b + adj) * 0x1000
+          def next_blk(b):
+              ht_idx = b // step
+              ht_off = base + (ht_idx * (step + 1)) * 0x1000
+              entry_in_ht = b % step
+              rec = data[ht_off + entry_in_ht * 24 : ht_off + (entry_in_ht + 1) * 24]
+              return struct.unpack('>I', b'\x00' + rec[21:24])[0]
           for name in ['default.xexp', 'Loader_DLL.xexp', 'Swing_DLL.xexp']:
               idx = data.find(name.encode('ascii'))
               ent = data[idx : idx + 64]
@@ -68,11 +79,10 @@ jobs:
               size = struct.unpack('>I', ent[0x34:0x38])[0]
               out = bytearray()
               b = start
-              while len(out) < size:
-                  adj = (b // 170 + 1) + (b // 28900 + 1 if b >= 28900 else 0)
-                  bo = base + (b + adj) * 0x1000
+              while len(out) < size and b < 0xFFFFFF:
+                  bo = blk_off(b)
                   out.extend(data[bo : bo + min(0x1000, size - len(out))])
-                  b += 1
+                  b = next_blk(b)
               open(f'game_files/updatedata/{name}', 'wb').write(out)
               print('Extracted:', name, len(out))
 
