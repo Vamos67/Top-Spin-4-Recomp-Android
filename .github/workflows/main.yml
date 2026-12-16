@@ -1,0 +1,69 @@
+name: Build Top Spin 4 APK
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Install Android NDK & CMake
+        shell: bash
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;28.0.13004108" "cmake;3.31.6"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.0.13004108" >> $GITHUB_ENV
+
+      - name: Unpack Game Files & Extract TU1
+        shell: bash
+        run: |
+          mkdir -p game_files/updatedata
+          unzip -o files.zip -d game_files
+          python - << 'EOF'
+          import glob, struct, os
+          tu_path = glob.glob('game_files/TU_1A5822P*')[0]
+          data = open(tu_path, 'rb').read()
+          def blk_off(b):
+              if b >= 0xFFFFFF: return -1
+              adj = (b // 170 + 1) if b >= 170 else 0
+              if b >= 28900: adj += (b // 28900 + 1)
+              return 0xC000 + (b + adj) * 0x1000
+          dir_blk = struct.unpack('>I', b'\x00' + data[0x37B:0x37E])[0]
+          off = blk_off(dir_blk)
+          for i in range(64):
+              ent = data[off + i*64 : off + (i+1)*64]
+              nlen = ent[0x28] & 0x3F
+              if nlen == 0: break
+              name = ent[:nlen].decode('ascii', errors='ignore')
+              start = struct.unpack('<I', ent[0x2F:0x32] + b'\x00')[0]
+              size = struct.unpack('>I', ent[0x34:0x38])[0]
+              if name.endswith('.xexp'):
+                  out = bytearray()
+                  b = start
+                  while len(out) < size and b < 0xFFFFFF:
+                      bo = blk_off(b)
+                      chunk = min(0x1000, size - len(out))
+                      out.extend(data[bo:bo+chunk])
+                      b += 1
+                  open(f'game_files/updatedata/{name}', 'wb').write(out)
+                  print('Extracted:', name, len(out))
+          EOF
+          powershell -File scripts/bootstrap.ps1
+          bash scripts/android/setup-sdk.sh
+
+      - name: Build APK
+        shell: bash
+        run: |
+          bash scripts/android/build-apk.sh --gamedata game_files/gamedata --updatedata game_files/updatedata
+
+      - name: Upload Finished APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: topspin4-android-apk
+          path: out/apk/topspin4-android.apk
