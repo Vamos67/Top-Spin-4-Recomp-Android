@@ -85,9 +85,10 @@ jobs:
           export PATH="/c/Program Files/7-Zip:/c/Program Files/Git/cmd:$PATH"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.0.13004108"
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/28.0.13004108"
-          sed -i 's/is not the expected version/accepted/g; /accepted/!b; n; s/exit 1/true/g' scripts/android/build-apk.sh
-             bash scripts/android/setup-sdk.sh
-             bash scripts/android/build-apk.sh --gamedata game_files/gamedata --updatedata game_files/updatedata
+          sed -i '/is not the expected version/,/exit 1/ s/exit 1/true/g' scripts/android/build-apk.sh
+
+          bash scripts/android/setup-sdk.sh
+          bash scripts/android/build-apk.sh --gamedata game_files/gamedata --updatedata game_files/updatedata
 
       - name: Upload Finished APK
         uses: actions/upload-artifact@v5
