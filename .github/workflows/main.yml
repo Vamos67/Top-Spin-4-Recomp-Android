@@ -14,13 +14,14 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Cache Build Tools
-        uses: actions/cache@v4
+      - name: Restore Tools Cache
+        id: cache-tools
+        uses: actions/cache/restore@v4
         with:
           path: |
             tools
             third_party
-          key: tp4-tools-v1
+          key: tp4-tools-v2
 
       - name: Install Android NDK 28 & CMake
         shell: bash
@@ -28,58 +29,60 @@ jobs:
           SDK_ROOT=$(cygpath -u "$ANDROID_HOME")
           yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager.bat" --sdk_root="$ANDROID_HOME" "ndk;28.0.13004108" "cmake;3.31.6" || true
 
-      - name: Unpack Game Files & Extract TU1
+      - name: Run Bootstrap
         shell: bash
         run: |
-          mkdir -p game_files/updatedata game_files/tu_raw
-          py -3 -m zipfile -e files.zip game_files
-          py -3 - << 'EOF'
-          import glob, os, shutil
-          for xex in glob.glob('game_files/**/*.xex', recursive=True):
-              os.makedirs('game_files/gamedata', exist_ok=True)
-              dst = os.path.join('game_files/gamedata', os.path.basename(xex))
-              if os.path.abspath(xex) != os.path.abspath(dst):
-                  shutil.copy2(xex, dst)
-          tu_path = [p for p in glob.glob('game_files/**/*', recursive=True) if os.path.isfile(p) and 'TU_' in os.path.basename(p).upper()][0]
-          shutil.copy2(tu_path, 'game_files/tu_raw/TU1')
-          EOF
           export PATH="/c/Program Files/7-Zip:/c/Program Files/Git/cmd:$PATH"
           sed -i "s/Invoke-Hidden \$git/git/g" scripts/bootstrap.ps1 scripts/apply-patches.ps1
           sed -i "s/Invoke-Hidden \$SevenZipPath/7z/g" scripts/bootstrap.ps1
           sed -i 's/throw "Checksum mismatch/Write-Warning "Checksum mismatch/g' scripts/bootstrap.ps1
           powershell -ExecutionPolicy Bypass -File scripts/bootstrap.ps1
-          XENIA=$(find tools -name "*xenia*.exe" | head -n 1)
-          "$XENIA" --extract_stfs="game_files/tu_raw/TU1" --extract_stfs_dir="game_files/updatedata" || true
-          if [ ! -f game_files/updatedata/default.xexp ]; then
-            py -3 - << 'EOF'
-            import struct, os
-            data = open('game_files/tu_raw/TU1', 'rb').read()
-            for name in ['default.xexp', 'Loader_DLL.xexp', 'Swing_DLL.xexp']:
-                idx = data.find(name.encode('ascii'))
-                ent = data[idx : idx + 64]
-                start = struct.unpack('<I', ent[0x2F:0x32] + b'\x00')[0]
-                size = struct.unpack('>I', ent[0x34:0x38])[0]
-                hdr = struct.unpack('>I', data[0x340:0x344])[0]
-                base = (hdr + 0xFFF) & ~0xFFF
-                out = bytearray()
-                b = start
-                while len(out) < size:
-                    adj = (b // 170 + 1) + (b // 28900 + 1 if b >= 28900 else 0)
-                    bo = base + (b + adj) * 0x1000
-                    out.extend(data[bo : bo + min(0x1000, size - len(out))])
-                    b += 1
-                open(f'game_files/updatedata/{name}', 'wb').write(out)
-                print('Saved:', name, len(out))
-            EOF
-          fi
-          ls -la game_files/updatedata
-          bash scripts/android/setup-sdk.sh
 
-      - name: Build APK
+      - name: Save Tools Cache Immediately
+        if: steps.cache-tools.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            tools
+            third_party
+          key: tp4-tools-v2
+
+      - name: Extract Game & TU1 Files
+        shell: python
+        run: |
+          import zipfile, glob, os, shutil, struct
+          os.makedirs('game_files/gamedata', exist_ok=True)
+          os.makedirs('game_files/updatedata', exist_ok=True)
+          with zipfile.ZipFile('files.zip', 'r') as z:
+              z.extractall('game_files/raw')
+          for xex in glob.glob('game_files/raw/**/*.xex', recursive=True):
+              shutil.copy2(xex, os.path.join('game_files/gamedata', os.path.basename(xex)))
+          tu_path = [p for p in glob.glob('game_files/raw/**/*', recursive=True) if os.path.isfile(p) and 'TU_' in os.path.basename(p).upper()][0]
+          data = open(tu_path, 'rb').read()
+          hdr = struct.unpack('>I', data[0x340:0x344])[0]
+          base = (hdr + 0xFFF) & ~0xFFF
+          for name in ['default.xexp', 'Loader_DLL.xexp', 'Swing_DLL.xexp']:
+              idx = data.find(name.encode('ascii'))
+              ent = data[idx : idx + 64]
+              start = struct.unpack('<I', ent[0x2F:0x32] + b'\x00')[0]
+              size = struct.unpack('>I', ent[0x34:0x38])[0]
+              out = bytearray()
+              b = start
+              while len(out) < size:
+                  adj = (b // 170 + 1) + (b // 28900 + 1 if b >= 28900 else 0)
+                  bo = base + (b + adj) * 0x1000
+                  out.extend(data[bo : bo + min(0x1000, size - len(out))])
+                  b += 1
+              open(f'game_files/updatedata/{name}', 'wb').write(out)
+              print('Extracted:', name, len(out))
+
+      - name: Setup Android SDK & Build APK
         shell: bash
         run: |
+          export PATH="/c/Program Files/7-Zip:/c/Program Files/Git/cmd:$PATH"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.0.13004108"
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/28.0.13004108"
+          bash scripts/android/setup-sdk.sh
           bash scripts/android/build-apk.sh --gamedata game_files/gamedata --updatedata game_files/updatedata
 
       - name: Upload Finished APK
