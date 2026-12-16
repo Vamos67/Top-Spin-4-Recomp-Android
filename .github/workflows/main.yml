@@ -14,19 +14,23 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Install Android NDK & CMake
-        shell: bash
-        run: |
-          SDKMGR=$(find "$ANDROID_HOME" -name "sdkmanager.bat" | head -n 1)
-          yes | "$SDKMGR" "ndk;28.0.13004108" "cmake;3.31.6"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.0.13004108" >> $GITHUB_ENV
+      - name: Set up Android SDK, NDK & CMake
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
+            ndk;28.0.13004108
+            cmake;3.31.6
 
       - name: Unpack Game Files & Extract TU1
         shell: bash
         run: |
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.0.13004108" >> $GITHUB_ENV
           mkdir -p game_files/updatedata
           unzip -o files.zip -d game_files
-          python - << 'EOF'
+          py -3 - << 'EOF'
           import glob, struct, os
           tu_path = glob.glob('game_files/TU_1A5822P*')[0]
           data = open(tu_path, 'rb').read()
@@ -68,3 +72,4 @@ jobs:
         with:
           name: topspin4-android-apk
           path: out/apk/topspin4-android.apk
+
