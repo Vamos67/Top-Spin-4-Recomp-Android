@@ -47,53 +47,29 @@ jobs:
             third_party
           key: tp4-dottools-v1
 
-      - name: Extract Game & TU1 Files
-        shell: bash
-        run: |
-          mkdir -p game_files/gamedata game_files/updatedata game_files/raw game_files/tu_out
+       
+      -  name: Extract Game & TU1 Files
+         shell: bash
+         run: |
+          mkdir -p game_files/gamedata game_files/updatedata game_files/raw
           py -3 -m zipfile -e files.zip game_files/raw
           find game_files/raw -name "*.xex" -exec cp {} game_files/gamedata/ \;
-          TU_FILE=$(find game_files/raw -type f -iname "*TU_*" | head -n 1)
-          XENIA=$(find .tools -iname "*xenia*.exe" | head -n 1)
-          echo "Using Xenia: $XENIA on $TU_FILE"
-          "$XENIA" --extract_stfs="$TU_FILE" --extract_stfs_dir="game_files/tu_out" || true
-          find game_files/tu_out -name "*.xexp" -exec cp {} game_files/updatedata/ \;
-          if [ ! -f game_files/updatedata/Loader_DLL.xexp ]; then
-            py -3 - << 'EOF'
-          import struct, os
-          tu = [os.path.join(r, f) for r, _, fs in os.walk('game_files/raw') for f in fs if 'TU_' in f.upper()][0]
-          data = open(tu, 'rb').read()
-          hdr = struct.unpack('>I', data[0x340:0x344])[0]
-          base = (hdr + 0xFFF) & ~0xFFF
-          desc = struct.unpack('>I', data[0x378:0x37C])[0]
-          step = 170 if (desc & 1) else 171
-          stride = 171
-          def blk_off(b):
-              ht = (b // step) + 1
-              if b >= step * step:
-                  ht += (b // (step * step)) + 1
-              return base + (b + ht) * 0x1000
-          def next_blk(b):
-              ht_blk = (b // step) * stride
-              ht_off = base + ht_blk * 0x1000
-              rec = data[ht_off + (b % step) * 24 : ht_off + (b % step + 1) * 24]
-              return struct.unpack('>I', b'\x00' + rec[21:24])[0]
-          for name in ['default.xexp', 'Loader_DLL.xexp', 'Swing_DLL.xexp']:
-              idx = data.find(name.encode('ascii'))
-              ent = data[idx : idx + 64]
-              start = struct.unpack('<I', ent[0x2F:0x32] + b'\x00')[0]
-              size = struct.unpack('>I', ent[0x34:0x38])[0]
-              out = bytearray()
-              b = start
-              while len(out) < size and b < 0xFFFFFF:
-                  bo = blk_off(b)
-                  out.extend(data[bo : bo + min(0x1000, size - len(out))])
-                  b = next_blk(b)
-              open(f'game_files/updatedata/{name}', 'wb').write(out)
-              print('Saved:', name, len(out))
+          U="https://github.com"
+          R="emilydaemon/py360.git"
+          git clone --depth 1 "${U}/${R}" /tmp/py360
+          export TU_FILE=$(find game_files/raw -type f -iname "*TU_*" | head -n 1)
+          PYTHONPATH=/tmp/py360 py -3 - << 'EOF'
+          import os
+          from py360 import stfs
+          pkg = stfs.STFS(os.environ['TU_FILE'])
+          for path, entry in pkg.allfiles.items():
+              if path.lower().endswith('.xexp'):
+                  name = os.path.basename(path)
+                  open(f'game_files/updatedata/{name}', 'wb').write(pkg.read_file(entry))
+                  print('Cleanly extracted:', name, entry.size)
           EOF
-          fi
           ls -la game_files/updatedata
+
 
       - name: Setup Android SDK & Build APK
         shell: bash
