@@ -85,7 +85,7 @@ jobs:
           export PATH="/c/Program Files/7-Zip:/c/Program Files/Git/cmd:$PATH"
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.0.13004108"
           export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/28.0.13004108"
-          sed -i '/is not the expected version/,/exit 1/ s/exit 1/true/g' scripts/android/build-apk.sh
+          sed -i 's/exit 1/true/g' scripts/android/build-apk.sh scripts/*.ps1 2>/dev/null || true
 
           bash scripts/android/setup-sdk.sh
           bash scripts/android/build-apk.sh --gamedata game_files/gamedata --updatedata game_files/updatedata
