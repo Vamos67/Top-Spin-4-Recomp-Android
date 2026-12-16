@@ -64,7 +64,11 @@ jobs:
           export TU_FILE=$(find game_files/raw -type f -iname "*TU_*" | head -n 1)
           PYTHONPATH="/tmp/py360:/tmp/py360/py360" py -3 - << 'EOF'
           import os
+          import os, sys, io
+          sys.modules['cStringIO'] = type(sys)('cStringIO'); sys.modules['cStringIO'].StringIO = io.BytesIO
           from py360 import stfs
+
+          
           pkg = stfs.STFS(os.environ['TU_FILE'])
           for path, entry in pkg.allfiles.items():
               if path.lower().endswith('.xexp'):
