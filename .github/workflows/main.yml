@@ -84,7 +84,8 @@ jobs:
       - name: Build APK
         shell: bash
         run: |
-          bash scripts/android/build-apk.sh --gamedata game_files/gamedata --updatedata game_files/updatedata
+          NDK28=$(ls -d "$ANDROID_HOME/ndk/28."* | head -n 1)
+          ANDROID_NDK_HOME="$NDK28" ANDROID_NDK_ROOT="$NDK28" bash scripts/android/build-apk.sh --gamedata game_files/gamedata --updatedata game_files/updatedata
 
       - name: Upload Finished APK
         uses: actions/upload-artifact@v5
