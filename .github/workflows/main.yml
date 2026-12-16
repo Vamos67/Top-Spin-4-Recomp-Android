@@ -58,8 +58,10 @@ jobs:
           R="arkem/py360.git"
 
           git clone --depth 1 "${U}/${R}" /tmp/py360
-          sed -i 's/print \(.*\)/print(\1)/g' /tmp/py360/py360/*.py
-          sed -i "s/, 'r')/, 'rb')/g; s/open(\([^,)]*\))/open(\1, 'rb')/g" /tmp/py360/py360/stfs.py
+                 
+          sed -i 's/, '\''r'\'')/, '\''rb'\'')/g; s/"CON "/b"CON "/g; s/"PIRS"/b"PIRS"/g; s/"LIVE"/b"LIVE"/g' /tmp/py360/py360/stfs.py
+
+          
 
           
           export TU_FILE=$(find game_files/raw -type f -iname "*TU_*" ! -name ".*" -size +1M | head -n 1)
