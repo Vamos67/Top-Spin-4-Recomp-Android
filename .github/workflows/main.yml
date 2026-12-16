@@ -60,8 +60,10 @@ jobs:
           git clone --depth 1 "${U}/${R}" /tmp/py360
           sed -i 's/print \(.*\)/print(\1)/g' /tmp/py360/py360/*.py
           
+          
+          export TU_FILE=$(find game_files/raw -type f -iname "*TU_*" ! -name ".*" -size +1M | head -n 1)
 
-          export TU_FILE=$(find game_files/raw -type f -iname "*TU_*" | head -n 1)
+          
           PYTHONPATH="/tmp/py360:/tmp/py360/py360" py -3 - << 'EOF'
           import os
           import os, sys, io
