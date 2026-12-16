@@ -48,29 +48,35 @@ jobs:
           key: tp4-dottools-v1
 
       - name: Extract Game & TU1 Files
-        shell: python
+        shell: bash
         run: |
-          import zipfile, glob, os, shutil, struct
-          os.makedirs('game_files/gamedata', exist_ok=True)
-          os.makedirs('game_files/updatedata', exist_ok=True)
-          with zipfile.ZipFile('files.zip', 'r') as z:
-              z.extractall('game_files/raw')
-          for xex in glob.glob('game_files/raw/**/*.xex', recursive=True):
-              shutil.copy2(xex, os.path.join('game_files/gamedata', os.path.basename(xex)))
-          tu_path = [p for p in glob.glob('game_files/raw/**/*', recursive=True) if os.path.isfile(p) and 'TU_' in os.path.basename(p).upper()][0]
-          data = open(tu_path, 'rb').read()
+          mkdir -p game_files/gamedata game_files/updatedata game_files/raw game_files/tu_out
+          py -3 -m zipfile -e files.zip game_files/raw
+          find game_files/raw -name "*.xex" -exec cp {} game_files/gamedata/ \;
+          TU_FILE=$(find game_files/raw -type f -iname "*TU_*" | head -n 1)
+          XENIA=$(find .tools -iname "*xenia*.exe" | head -n 1)
+          echo "Using Xenia: $XENIA on $TU_FILE"
+          "$XENIA" --extract_stfs="$TU_FILE" --extract_stfs_dir="game_files/tu_out" || true
+          find game_files/tu_out -name "*.xexp" -exec cp {} game_files/updatedata/ \;
+          if [ ! -f game_files/updatedata/Loader_DLL.xexp ]; then
+            py -3 - << 'EOF'
+          import struct, os
+          tu = [os.path.join(r, f) for r, _, fs in os.walk('game_files/raw') for f in fs if 'TU_' in f.upper()][0]
+          data = open(tu, 'rb').read()
           hdr = struct.unpack('>I', data[0x340:0x344])[0]
           base = (hdr + 0xFFF) & ~0xFFF
-          desc_type = struct.unpack('>I', data[0x378:0x37C])[0]
-          step = 170 if (desc_type & 1) else 171
+          desc = struct.unpack('>I', data[0x378:0x37C])[0]
+          step = 170 if (desc & 1) else 171
+          stride = 171
           def blk_off(b):
-              adj = (b // step + 1) + (b // (step * step) + 1 if b >= step * step else 0)
-              return base + (b + adj) * 0x1000
+              ht = (b // step) + 1
+              if b >= step * step:
+                  ht += (b // (step * step)) + 1
+              return base + (b + ht) * 0x1000
           def next_blk(b):
-              ht_idx = b // step
-              ht_off = base + (ht_idx * (step + 1)) * 0x1000
-              entry_in_ht = b % step
-              rec = data[ht_off + entry_in_ht * 24 : ht_off + (entry_in_ht + 1) * 24]
+              ht_blk = (b // step) * stride
+              ht_off = base + ht_blk * 0x1000
+              rec = data[ht_off + (b % step) * 24 : ht_off + (b % step + 1) * 24]
               return struct.unpack('>I', b'\x00' + rec[21:24])[0]
           for name in ['default.xexp', 'Loader_DLL.xexp', 'Swing_DLL.xexp']:
               idx = data.find(name.encode('ascii'))
@@ -84,7 +90,10 @@ jobs:
                   out.extend(data[bo : bo + min(0x1000, size - len(out))])
                   b = next_blk(b)
               open(f'game_files/updatedata/{name}', 'wb').write(out)
-              print('Extracted:', name, len(out))
+              print('Saved:', name, len(out))
+          EOF
+          fi
+          ls -la game_files/updatedata
 
       - name: Setup Android SDK & Build APK
         shell: bash
