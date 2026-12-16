@@ -31,8 +31,16 @@ jobs:
           mkdir -p game_files/updatedata
           py -3 -m zipfile -e files.zip game_files
           py -3 - << 'EOF'
-          import glob, struct, os
-          tu_path = glob.glob('game_files/TU_1A5822P*')[0]
+          import glob, struct, os, shutil
+          print("All unzipped files:", glob.glob('game_files/**/*', recursive=True))
+          for xex in glob.glob('game_files/**/*.xex', recursive=True):
+              os.makedirs('game_files/gamedata', exist_ok=True)
+              dst = os.path.join('game_files/gamedata', os.path.basename(xex))
+              if os.path.abspath(xex) != os.path.abspath(dst):
+                  shutil.copy2(xex, dst)
+          tus = [p for p in glob.glob('game_files/**/*', recursive=True) if os.path.isfile(p) and 'TU_' in os.path.basename(p).upper()]
+          tu_path = tus[0]
+          print("Found TU:", tu_path)
           data = open(tu_path, 'rb').read()
           def blk_off(b):
               if b >= 0xFFFFFF: return -1
@@ -72,4 +80,3 @@ jobs:
         with:
           name: topspin4-android-apk
           path: out/apk/topspin4-android.apk
-
