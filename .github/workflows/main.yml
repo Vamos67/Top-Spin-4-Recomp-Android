@@ -48,39 +48,63 @@ jobs:
           key: tp4-dottools-v1
 
        
-      -  name: Extract Game & TU1 Files
-         shell: bash
-         run: |
+      - name: Extract Game & TU1 Files
+        shell: bash
+        run: |
           mkdir -p game_files/gamedata game_files/updatedata game_files/raw
           py -3 -m zipfile -e files.zip game_files/raw
           find game_files/raw -name "*.xex" -exec cp {} game_files/gamedata/ \;
-          U="https://github.com"
-          R="arkem/py360.git"
-
-          git clone --depth 1 "${U}/${R}" /tmp/py360
-          sed -i 's/print \(.*\)/print(\1)/g' /tmp/py360/py360/*.py  
-          sed -i 's/, '\''r'\'')/, '\''rb'\'')/g; s/"CON "/b"CON "/g; s/"PIRS"/b"PIRS"/g; s/"LIVE"/b"LIVE"/g; s/ord(\([^)]*\))/\1/g' /tmp/py360/py360/stfs.py
-
-          
-
-          
           export TU_FILE=$(find game_files/raw -type f -iname "*TU_*" ! -name ".*" -size +1M | head -n 1)
+          py -3 - << 'EOF'
+          import os, struct
+          data = open(os.environ['TU_FILE'], 'rb').read()
+          hdr_size = struct.unpack('>I', data[0x340:0x344])[0]
+          base = (hdr_size + 0xFFF) & ~0xFFF
+          desc = struct.unpack('>I', data[0x378:0x37C])[0]
+          is_ro = (desc & 1) == 1
+          step = 170 if is_ro else 171
+          stride = 171 if is_ro else 172
+          def blk_off(b):
+              ht = (b // step) + 1
+              if b >= step * step:
+                  ht += (b // (step * step)) + 1
+              return base + (b + ht) * 0x1000
+          def next_blk(b):
+              l0_grp = b // step
+              l1_off = (l0_grp // step + 1) if b >= step else 0
+              ht_blk = l0_grp * stride + l1_off
+              ht_off = base + ht_blk * 0x1000
+              rec = data[ht_off + (b % step) * 24 : ht_off + (b % step + 1) * 24]
+              return struct.unpack('>I', b'\x00' + rec[21:24])[0]
+          ft_blk = struct.unpack('<I', data[0x37E:0x381] + b'\x00')[0]
+          ft_cnt = struct.unpack('>H', data[0x37C:0x37E])[0]
+          b = ft_blk
+          ft_data = bytearray()
+          for _ in range(ft_cnt):
+              bo = blk_off(b)
+              ft_data.extend(data[bo : bo + 0x1000])
+              b = next_blk(b)
+          for i in range(0, len(ft_data), 64):
+              ent = ft_data[i : i + 64]
+              if len(ent) < 64: break
+              nlen = ent[0x28] & 0x3F
+              if nlen == 0: continue
+              name = ent[:nlen].decode('ascii', errors='ignore')
 
-          
-          PYTHONPATH="/tmp/py360:/tmp/py360/py360" py -3 - << 'EOF'
-          import os
-          import os, sys, io
-          sys.modules['cStringIO'] = type(sys)('cStringIO'); sys.modules['cStringIO'].StringIO = io.BytesIO
-          from py360 import stfs
-
-          
-          pkg = stfs.STFS(os.environ['TU_FILE'])
-          for path, entry in pkg.allfiles.items():
-              if path.lower().endswith('.xexp'):
-                  name = os.path.basename(path)
-                  open(f'game_files/updatedata/{name}', 'wb').write(pkg.read_file(entry))
-                  print('Cleanly extracted:', name, entry.size)
+              if name.endswith('.xexp'):
+                  start = struct.unpack('<I', ent[0x2F:0x32] + b'\x00')[0]
+                  size = struct.unpack('>I', ent[0x34:0x38])[0]
+                  out = bytearray()
+                  cb = start
+                  while len(out) < size and cb < 0xFFFFFF:
+                      bo = blk_off(cb)
+                      out.extend(data[bo : bo + min(0x1000, size - len(out))])
+                      cb = next_blk(cb)
+                  open(f'game_files/updatedata/{name}', 'wb').write(out)
+                  print('Extracted:', name, len(out))
           EOF
+          ls -la game_files/updatedata
+
           ls -la game_files/updatedata
 
 
