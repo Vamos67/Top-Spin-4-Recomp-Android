@@ -55,7 +55,8 @@ jobs:
           py -3 -m zipfile -e files.zip game_files/raw
           find game_files/raw -name "*.xex" -exec cp {} game_files/gamedata/ \;
           U="https://github.com"
-          R="emilydaemon/py360.git"
+          R="arkem/py360.git"
+
           git clone --depth 1 "${U}/${R}" /tmp/py360
           export TU_FILE=$(find game_files/raw -type f -iname "*TU_*" | head -n 1)
           PYTHONPATH=/tmp/py360 py -3 - << 'EOF'
