@@ -58,69 +58,23 @@ jobs:
           py -3 - << 'EOF'
           import os, struct
           data = open(os.environ['TU_FILE'], 'rb').read()
-          hdr_size = struct.unpack('>I', data[0x340:0x344])[0]
-          base = (hdr_size + 0xFFF) & ~0xFFF
-          desc = struct.unpack('>I', data[0x378:0x37C])[0]
-          is_ro = (desc & 1) == 1
-          step = 170 if is_ro else 171
-          stride = 171 if is_ro else 172
+          hdr = struct.unpack('>I', data[0x340:0x344])[0]
+          base = (hdr + 0xFFF) & ~0xFFF
           def blk_off(b):
-              ht = (b // step) + 1
-              if b >= step * step:
-                  ht += (b // (step * step)) + 1
+              ht = (b // 170) + 1
+              if b >= 28900:
+                  ht += (b // 28900) + 1
               return base + (b + ht) * 0x1000
-          def next_blk(b):
-              l0_grp = b // step
-              l1_off = (l0_grp // step + 1) if b >= step else 0
-              ht_blk = l0_grp * stride + l1_off
-              ht_off = base + ht_blk * 0x1000
-              rec = data[ht_off + (b % step) * 24 : ht_off + (b % step + 1) * 24]
-              return struct.unpack('>I', b'\x00' + rec[21:24])[0]
-          ft_blk = struct.unpack('<I', data[0x37E:0x381] + b'\x00')[0]
-          ft_cnt = struct.unpack('>H', data[0x37C:0x37E])[0]
-          b = ft_blk
-          ft_data = bytearray()
-          for _ in range(ft_cnt):
-              bo = blk_off(b)
-              ft_data.extend(data[bo : bo + 0x1000])
-              if    b >= 0xFFFFFE or _ + 1 >= ft_cnt: break
-              b = next_blk(b)
-
-          for i in range(0, len(ft_data), 64):
-              ent = ft_data[i : i + 64]
-              if len(ent) < 64: break
-              nlen = ent[0x28] & 0x3F
-              if nlen == 0: continue
-              name = ent[:nlen].decode('ascii', errors='ignore')
-
-              if name.endswith('.xexp'):
-                  start = struct.unpack('<I', ent[0x2F:0x32] + b'\x00')[0]
-                  size = struct.unpack('>I', ent[0x34:0x38])[0]
-                  out = bytearray()
-                  cb = start
-                  while len(out) < size and cb < 0xFFFFFF:
-                      bo = blk_off(cb)
-                      out.extend(data[bo : bo + min(0x1000, size - len(out))])
-                      cb = next_blk(cb)
-                  open(f'game_files/updatedata/{name}', 'wb').write(out)
-                  print('Extracted:', name, len(out))
+          for name in ['default.xexp', 'Loader_DLL.xexp', 'Swing_DLL.xexp']:
+              idx = data.find(name.encode('ascii'))
+              ent = data[idx : idx + 64]
+              start = struct.unpack('<I', ent[0x2F:0x32] + b'\x00')[0]
+              size = struct.unpack('>I', ent[0x34:0x38])[0]
+              out = bytearray()
+              for i in range((size + 0xFFF) // 0x1000):
+                  bo = blk_off(start + i)
+                  out.extend(data[bo : bo + min(0x1000, size - len(out))])
+              open(f'game_files/updatedata/{name}', 'wb').write(out)
+              print('Saved:', name, len(out))
           EOF
           ls -la game_files/updatedata
-
-          ls -la game_files/updatedata
-
-
-      - name: Setup Android SDK & Build APK
-        shell: bash
-        run: |
-          export PATH="/c/Program Files/7-Zip:/c/Program Files/Git/cmd:$PATH"
-          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.0.13004108"
-          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/28.0.13004108"
-          bash scripts/android/setup-sdk.sh
-          bash scripts/android/build-apk.sh --gamedata game_files/gamedata --updatedata game_files/updatedata
-
-      - name: Upload Finished APK
-        uses: actions/upload-artifact@v5
-        with:
-          name: topspin4-android-apk
-          path: out/apk/topspin4-android.apk
