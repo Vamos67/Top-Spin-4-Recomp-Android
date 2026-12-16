@@ -14,20 +14,23 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Set up Android SDK, NDK & CMake
-        uses: android-actions/setup-android@v3
+      - name: Cache Build Tools
+        uses: actions/cache@v4
         with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
-            ndk;28.0.13004108
-            cmake;3.31.6
+          path: |
+            tools
+            third_party
+          key: tp4-tools-v1
+
+      - name: Install Android NDK 28 & CMake
+        shell: bash
+        run: |
+          SDK_ROOT=$(cygpath -u "$ANDROID_HOME")
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager.bat" --sdk_root="$ANDROID_HOME" "ndk;28.0.13004108" "cmake;3.31.6"
 
       - name: Unpack Game Files & Extract TU1
         shell: bash
         run: |
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.0.13004108" >> $GITHUB_ENV
           mkdir -p game_files/updatedata
           py -3 -m zipfile -e files.zip game_files
           py -3 - << 'EOF'
@@ -76,20 +79,16 @@ jobs:
           powershell -ExecutionPolicy Bypass -File scripts/bootstrap.ps1
           bash scripts/android/setup-sdk.sh
 
-          
-
-          
-
-
       - name: Build APK
         shell: bash
         run: |
-          NDK28=$(ls -d "$ANDROID_HOME/ndk/28."* | head -n 1)
-          ANDROID_NDK_HOME="$NDK28" ANDROID_NDK_ROOT="$NDK28" bash scripts/android/build-apk.sh --gamedata game_files/gamedata --updatedata game_files/updatedata
+          SDK_ROOT=$(cygpath -u "$ANDROID_HOME")
+          export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/28.0.13004108"
+          export ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/28.0.13004108"
+          bash scripts/android/build-apk.sh --gamedata game_files/gamedata --updatedata game_files/updatedata
 
       - name: Upload Finished APK
         uses: actions/upload-artifact@v5
         with:
           name: topspin4-android-apk
           path: out/apk/topspin4-android.apk
-
